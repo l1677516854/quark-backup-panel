@@ -1,0 +1,109 @@
+:root {
+  --blue: #1a6fee;
+  --blue-dark: #1258c9;
+  --red: #c0392b;
+  --green: #1e8e5a;
+  --text: #1f2733;
+  --muted: #6b7686;
+  --line: #e3e8ef;
+  --bg: #f4f6fa;
+  --card: #ffffff;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.6 "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
+}
+
+.topbar {
+  height: 64px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.logo {
+  width: 36px; height: 36px; border-radius: 9px;
+  background: var(--blue); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; font-weight: 700;
+}
+.brand h1 { margin: 0; font-size: 16px; }
+.brand p { margin: 0; font-size: 12px; color: var(--muted); }
+.top-right { display: flex; align-items: center; gap: 12px; }
+.small { font-size: 12px; color: var(--muted); }
+
+.wrap { max-width: 940px; margin: 22px auto 60px; padding: 0 18px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px 22px;
+  margin-bottom: 18px;
+  box-shadow: 0 1px 3px rgba(20, 40, 80, .04);
+}
+.card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.card h2 { margin: 0; font-size: 16px; }
+
+.desc { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+.lbl { display: block; margin: 14px 0 5px; font-size: 13px; font-weight: 600; }
+.input {
+  width: 100%; height: 36px; padding: 0 10px;
+  border: 1px solid #cfd7e3; border-radius: 6px;
+  background: #fff; color: var(--text); font-size: 13px; outline: none;
+}
+.input:focus { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(26,111,238,.12); }
+select.input { padding: 0 8px; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.inline { display: flex; gap: 8px; align-items: center; }
+.inline .input { flex: 1; }
+
+.checks { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 6px 0; }
+.checks label, .check-line { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.check-line { margin-top: 14px; }
+
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; align-items: center; }
+.btn {
+  height: 36px; padding: 0 16px; border-radius: 6px;
+  border: 1px solid #cfd7e3; background: #fff; color: var(--text);
+  cursor: pointer; font-size: 13px;
+}
+.btn:hover { border-color: var(--blue); color: var(--blue); }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.primary:hover { background: var(--blue-dark); color: #fff; }
+.btn.big { height: 42px; padding: 0 22px; font-size: 14px; font-weight: 600; }
+.btn.danger { color: var(--red); border-color: #e7b9b3; }
+.btn.danger:hover { background: #fdf1ef; border-color: var(--red); color: var(--red); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+
+.badge {
+  display: inline-block; padding: 2px 9px; border-radius: 11px;
+  background: #eef2f8; color: var(--muted); font-size: 12px;
+}
+.badge.ok { background: #e6f6ed; color: var(--green); }
+.badge.bad { background: #fdecea; color: var(--red); }
+.badge.run { background: #e8f0fe; color: var(--blue); }
+
+.result { margin-top: 10px; font-size: 13px; color: var(--muted); min-height: 18px; white-space: pre-line; }
+.result.ok { color: var(--green); }
+.result.bad { color: var(--red); }
+
+.progress-track { height: 7px; background: #e9eef5; border-radius: 4px; overflow: hidden; margin: 10px 0 14px; }
+.progress-fill { height: 100%; width: 0; background: var(--blue); transition: width .3s; }
+
+.log {
+  background: #f7f9fc; border: 1px solid var(--line); border-radius: 6px;
+  padding: 12px; min-height: 118px; max-height: 260px; overflow: auto;
+  font: 12px/1.7 Consolas, "Microsoft YaHei", monospace;
+  white-space: pre-wrap; word-break: break-all; margin: 0;
+}
+.small-log { margin-top: 14px; min-height: 70px; }
+.pkg { margin-top: 12px; font-size: 13px; color: var(--muted); }
+.pkg code { background: #f1f4f9; padding: 1px 5px; border-radius: 4px; color: var(--text); }

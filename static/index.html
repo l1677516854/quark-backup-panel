@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>网盘备份管理面板</title>
+<link rel="stylesheet" href="/static/css/base.css?v=5">
+<link rel="stylesheet" href="/static/css/layout.css?v=5">
+<link rel="stylesheet" href="/static/css/pages.css?v=5">
+</head>
+<body>
+
+<!-- 登录 -->
+<div id="login-view" class="login-view">
+  <div class="login-box">
+    <div class="login-brand">
+      <div class="logo-mark">B</div>
+      <div>
+        <h1>网盘备份管理面板</h1>
+        <p>夸克网盘 → NAS 定时增量备份</p>
+      </div>
+    </div>
+    <form id="form-login" autocomplete="off">
+      <label class="field-label" for="login-user">管理员账号</label>
+      <input id="login-user" class="input" value="admin" autocomplete="username">
+      <label class="field-label" for="login-pass">密码</label>
+      <input id="login-pass" class="input" type="password" placeholder="首次登录默认 admin123456" autocomplete="current-password">
+      <div id="login-error" class="form-error" hidden></div>
+      <button class="btn btn-primary btn-block" type="submit">登录</button>
+    </form>
+    <p class="login-foot">面板仅监听内网，请勿暴露到公网。</p>
+  </div>
+</div>
+
+<!-- 主框架 -->
+<div id="app-view" hidden>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo-mark small">B</div>
+      <span class="topbar-title">网盘备份管理面板</span>
+      <span class="version" id="sys-version"></span>
+    </div>
+    <div class="topbar-right">
+      <span class="conn"><i id="conn-dot" class="dot"></i><span id="conn-text">连接检测中</span></span>
+      <span class="user-name" id="current-user">admin</span>
+      <button class="btn btn-ghost btn-sm" id="btn-change-pwd">改密码</button>
+      <button class="btn btn-ghost btn-sm" id="btn-logout">退出</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <nav class="sidebar">
+      <button class="nav-item active" data-page="dashboard"><span class="nav-ico">▤</span>仪表盘</button>
+      <button class="nav-item" data-page="settings"><span class="nav-ico">⚙</span>备份设置</button>
+      <button class="nav-item" data-page="notify"><span class="nav-ico">✉</span>通知设置</button>
+      <button class="nav-item" data-page="history"><span class="nav-ico">▤</span>运行历史</button>
+      <button class="nav-item" data-page="upgrade"><span class="nav-ico">↑</span>远程升级</button>
+      <div class="sidebar-foot">
+        <div class="hint-title">备份目标</div>
+        <code id="side-backup-root">/nas</code>
+      </div>
+    </nav>
+
+    <main class="content">
+
+      <!-- 仪表盘 -->
+      <section class="page" id="page-dashboard">
+        <div class="page-head"><h2>仪表盘</h2><button class="btn btn-ghost btn-sm" id="btn-refresh-status">刷新状态</button></div>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-label">夸克登录态</div><div class="stat-value" id="stat-connection">—</div><div class="stat-sub" id="stat-connection-sub"></div></div>
+          <div class="stat-card"><div class="stat-label">下次定时运行</div><div class="stat-value" id="stat-next">—</div><div class="stat-sub" id="stat-next-sub"></div></div>
+          <div class="stat-card"><div class="stat-label">上次运行结果</div><div class="stat-value" id="stat-last">—</div><div class="stat-sub" id="stat-last-sub"></div></div>
+          <div class="stat-card"><div class="stat-label">目标盘可用空间</div><div class="stat-value" id="stat-disk">—</div><div class="stat-sub" id="stat-disk-sub"></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>立即运行</h3><span class="badge" id="run-state-badge">空闲</span></div>
+          <div class="run-row">
+            <select class="input select" id="run-mode">
+              <option value="incremental">增量备份（只下新增）</option>
+              <option value="full">全量重下</option>
+              <option value="compare">仅比对（不下载）</option>
+              <option value="mirror">镜像同步（会删除，需确认）</option>
+            </select>
+            <button class="btn btn-primary" id="btn-run">立即运行</button>
+            <button class="btn btn-danger-ghost" id="btn-stop" disabled>停止任务</button>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-meta"><span id="progress-text">等待运行</span><span id="progress-percent">0%</span></div>
+            <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+            <div class="progress-detail" id="progress-detail"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>系统自检</h3></div>
+          <div id="system-check" class="check-list"></div>
+        </div>
+      </section>
+
+      <!-- 备份设置 -->
+      <section class="page" id="page-settings" hidden>
+        <div class="page-head"><h2>备份设置</h2><button class="btn btn-primary btn-sm" id="btn-save-settings">保存设置</button></div>
+
+        <div class="card">
+          <div class="card-head"><h3>1. 夸克账号</h3><span class="badge" id="cookie-badge">未配置</span></div>
+          <div class="login-status">
+            <div class="login-status-main"><span>当前登录</span><b id="quark-login-summary">未登录</b></div>
+            <div class="login-status-sub" id="quark-login-sub">点下面的按钮用手机夸克 App 扫一次码，系统会自己提取登录凭证。</div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btn-qr-login">扫码登录夸克</button>
+            <button class="btn btn-ghost" id="btn-check-cookie">重新检测登录态</button>
+          </div>
+          <p class="card-desc">二维码由夸克服务端直接生成；确认后系统自动获取<b>可自动续期的登录凭证</b>、写入挂载并校验。不用开浏览器开发者工具，也不用手动复制任何东西。</p>
+
+          <details class="advanced">
+            <summary>高级：手动粘贴 Cookie（扫码不可用时兜底）</summary>
+            <label class="field-label" for="cfg-quark_cookie">Cookie</label>
+            <textarea class="input textarea" id="cfg-quark_cookie" rows="3" placeholder="浏览器 F12 → Network → 任选一条 pan.quark.cn 请求 → Request Headers → Cookie"></textarea>
+            <div class="btn-row">
+              <button class="btn btn-outline" id="btn-save-cookie">保存并校验 Cookie</button>
+              <button class="btn btn-link" id="btn-cookie-help">怎么取 Cookie？</button>
+            </div>
+            <div class="help-block" id="cookie-help" hidden>
+              <ol>
+                <li>Chrome 打开并登录 <code>pan.quark.cn</code></li>
+                <li>按 F12 → Network（网络）→ 刷新页面</li>
+                <li>点任意一条 <code>pan.quark.cn</code> 的请求 → Request Headers</li>
+                <li>复制 <code>Cookie:</code> 后面<b>整行</b>内容，粘贴到上面的输入框</li>
+                <li>失效后重新扫一次码即可，面板每天 04:45 自动检测并提前告警</li>
+              </ol>
+            </div>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>2. 备份源目录与目标</h3></div>
+          <label class="field-label" for="cfg-source_path">网盘源目录</label>
+          <div class="inline-row">
+            <input class="input" id="cfg-source_path" placeholder="/quark/u8bak">
+            <button class="btn btn-outline" id="btn-browse">浏览网盘目录</button>
+          </div>
+          <label class="field-label" for="cfg-target_rel">NAS 目标目录</label>
+          <div class="inline-row">
+            <div class="prefix-input" style="flex:1">
+              <span class="prefix" id="backup-root-prefix">/nas/</span>
+              <input class="input" id="cfg-target_rel" placeholder="如 backup/数据库备份">
+            </div>
+            <button class="btn btn-outline" id="btn-browse-nas">浏览 NAS 目录</button>
+          </div>
+          <p class="card-desc" id="nas-target-desc">面板从 <code id="desc-backup-root">/nas</code> 开始列 NAS 目录（原生套件默认是 <code>/volume1</code>）。点「浏览 NAS 目录」逐级进入后选中任意一个当备份目标；不要直接留空落在挂载根上。<b>按最小授权，只要给目标目录读写权限</b>：上级目录只给「遍历文件夹 / 列出文件夹」，其他共享文件夹一律不用授权；上级列不出来时，在目录选择器里用「直接输入路径」直接进目标目录。改挂载根需改 .env 后在套件中心停用再启用。<span id="nas-local-warn" style="color:#c0392b"></span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>3. 同步模式</h3></div>
+          <div class="radio-grid" id="mode-grid">
+            <label class="radio-card"><input type="radio" name="sync_mode" value="incremental"><span><b>增量备份</b><small>同名同大小跳过，只下新增/变化的文件（推荐）</small></span></label>
+            <label class="radio-card"><input type="radio" name="sync_mode" value="full"><span><b>全量重下</b><small>忽略已有文件，把源目录整个重下覆盖一遍</small></span></label>
+            <label class="radio-card"><input type="radio" name="sync_mode" value="compare"><span><b>仅比对</b><small>只列出目标端缺失的文件，不下载、不写盘</small></span></label>
+            <label class="radio-card danger"><input type="radio" name="sync_mode" value="mirror"><span><b>镜像同步</b><small>会删除目标端多余文件，保存时需二次确认</small></span></label>
+          </div>
+          <label class="switch-row"><input type="checkbox" id="cfg-verify_after_run"><span>运行后做完整性校验（比对源/目标文件数量与大小）</span></label>
+          <div class="form-grid">
+            <div><label class="field-label" for="cfg-transfers">同时传几个文件</label><input class="input" id="cfg-transfers" type="number" min="1" max="16" step="1"></div>
+            <div><label class="field-label" for="cfg-streams">每个文件分几段并发</label><input class="input" id="cfg-streams" type="number" min="1" max="16" step="1"></div>
+          </div>
+          <p class="hint">总连接数 ≈ 同时传几个文件 × 每文件分段数。夸克对单条连接限速约 4~5 MB/s，
+            所以会员带宽要靠多连接才跑得满：默认 4×6=24 条，约 100 MB/s 左右。
+            调太高可能被限流或拖慢 NAS，建议 24~64 条之间试。</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>4. 执行时间</h3></div>
+          <label class="switch-row"><input type="checkbox" id="cfg-schedule_enabled"><span>启用定时备份</span></label>
+          <div class="form-grid">
+            <div><label class="field-label" for="cfg-schedule_kind">频率</label>
+              <select class="input select" id="cfg-schedule_kind"><option value="daily">每天</option><option value="weekly">每周指定几天</option></select></div>
+            <div><label class="field-label" for="cfg-schedule_time">时间</label><input class="input" id="cfg-schedule_time" type="time" value="05:00"></div>
+          </div>
+          <div id="weekday-box" hidden>
+            <label class="field-label">星期</label>
+            <div class="weekday-row" id="weekday-row">
+              <label><input type="checkbox" value="mon">一</label><label><input type="checkbox" value="tue">二</label>
+              <label><input type="checkbox" value="wed">三</label><label><input type="checkbox" value="thu">四</label>
+              <label><input type="checkbox" value="fri">五</label><label><input type="checkbox" value="sat">六</label>
+              <label><input type="checkbox" value="sun">日</label>
+            </div>
+          </div>
+          <label class="switch-row"><input type="checkbox" id="cfg-catch_up_enabled"><span>进程重启后补跑当天错过的任务</span></label>
+          <p class="card-desc">保存后调度立即生效。NAS 在设定时间没开机、套件被停用或面板重启时，05:00 那次会被跳过；开启补跑后，面板启动约 1 分钟会检查「今天这个时刻已过、但今天一次都没跑过」，自动补跑一次，同一天只补一次。不希望深夜自动跑就关掉，改在仪表盘点「立即备份」。</p>
+          <div class="help-block" id="schedule-diag">
+            <b>调度自检（判断「定时没执行」先看这里）</b><br>
+            下次运行：<code id="diag-next-run">读取中…</code><br>
+            北京时间：<code id="diag-now">—</code> · 系统本地时间：<code id="diag-local">—</code><br>
+            <span id="diag-jobs">—</span><br>
+            <span id="diag-today">—</span><br>
+            <span id="diag-last-tick">—</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 通知设置 -->
+      <section class="page" id="page-notify" hidden>
+        <div class="page-head"><h2>通知设置</h2><button class="btn btn-primary btn-sm" id="btn-save-notify">保存通知设置</button></div>
+        <div class="card">
+          <div class="card-head"><h3>推送条件</h3></div>
+          <label class="switch-row"><input type="checkbox" id="cfg-notify_enabled"><span>启用通知推送</span></label>
+          <label class="switch-row"><input type="checkbox" id="cfg-notify_on_success"><span>备份成功时推送</span></label>
+          <label class="switch-row"><input type="checkbox" id="cfg-notify_on_failure"><span>备份失败 / 登录态失效时推送</span></label>
+          <p class="card-desc">只向下面填写的群机器人 webhook 单向推送文本消息，不会调用任何业务接口读写数据。</p>
+          <label class="field-label" for="cfg-notify_keyword">机器人关键词（飞书/钉钉「安全设置 → 自定义关键词」里设的那个词）</label>
+          <input class="input" id="cfg-notify_keyword" placeholder="默认：备份">
+          <p class="card-desc">飞书报 <code>19024 Key Words Not Found</code> 就是这个词没对上：把群机器人安全设置里设的关键词<b>原样</b>填进来，面板会自动把它加在每条消息（含测试消息）开头。如果机器人用的是签名校验，请改填下面对应的「加签密钥」；留空表示不加词。</p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>飞书自定义机器人</h3><span class="badge" id="feishu-badge">未配置</span></div>
+          <label class="field-label" for="cfg-feishu_webhook">Webhook 地址</label>
+          <input class="input" id="cfg-feishu_webhook" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/...">
+          <label class="field-label" for="cfg-feishu_secret">加签密钥（没开启加签就留空）</label>
+          <input class="input" id="cfg-feishu_secret" placeholder="可选">
+          <div class="btn-row"><button class="btn btn-outline" data-test-channel="feishu">发一条测试消息</button></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>钉钉自定义机器人</h3><span class="badge" id="dingtalk-badge">未配置</span></div>
+          <label class="field-label" for="cfg-dingtalk_webhook">Webhook 地址</label>
+          <input class="input" id="cfg-dingtalk_webhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=...">
+          <label class="field-label" for="cfg-dingtalk_secret">加签密钥（没开启加签就留空）</label>
+          <input class="input" id="cfg-dingtalk_secret" placeholder="可选">
+          <div class="btn-row"><button class="btn btn-outline" data-test-channel="dingtalk">发一条测试消息</button></div>
+        </div>
+        <div class="btn-row"><button class="btn btn-ghost" id="btn-test-all">向所有已配置渠道发测试消息</button></div>
+      </section>
+
+      <!-- 运行历史 -->
+      <section class="page" id="page-history" hidden>
+        <div class="page-head"><h2>运行历史</h2><button class="btn btn-ghost btn-sm" id="btn-refresh-history">刷新</button></div>
+        <div class="stat-grid compact" id="history-stats"></div>
+        <div class="card">
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>#</th><th>开始时间</th><th>触发</th><th>模式</th><th>结果</th><th>新增</th><th>失败</th><th>流量</th><th>操作</th></tr></thead>
+              <tbody id="history-body"><tr><td colspan="9" class="empty">加载中…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 远程升级 -->
+      <section class="page" id="page-upgrade" hidden>
+        <div class="page-head"><h2>远程升级</h2><button class="btn btn-ghost btn-sm" id="btn-upgrade-refresh">刷新</button></div>
+
+        <div class="card">
+          <div class="card-head"><h3>1. 服务器端程序与验证凭据</h3><span class="badge" id="up-version">—</span></div>
+          <p class="card-desc">把下面两项填进本机「发布程序」：服务器端程序地址 + 升级令牌。填好就能把本机代码推送到这台 NAS，自动校验、备份、替换并重启生效，不用再上传 .spk 重装套件。令牌重置后旧值立即失效。</p>
+          <label class="field-label" for="up-url">服务器端程序地址</label>
+          <div class="inline-row">
+            <input class="input" id="up-url" readonly>
+            <button class="btn btn-outline" id="btn-copy-url">复制</button>
+          </div>
+          <label class="field-label" for="up-token">升级令牌（凭据）</label>
+          <div class="inline-row">
+            <input class="input" id="up-token" readonly>
+            <button class="btn btn-outline" id="btn-copy-token">复制</button>
+            <button class="btn btn-outline" id="btn-reset-token">重置</button>
+          </div>
+          <p class="card-desc">代码目录：<code id="up-code-dir">—</code> · <span id="up-writable">—</span> ·
+            重启脚本：<code id="up-runtime">—</code>。升级包上限 <span id="up-max">—</span> MB。</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>2. 手动上传升级包</h3></div>
+          <p class="card-desc">不装发布程序也能升级：选发布程序「仅打包」导出的 .tar.gz，点上传。系统会自动校验包内容、备份现有代码、替换并重启。重启时页面会断连几秒，稍后刷新即可。</p>
+          <div class="inline-row">
+            <input class="input" type="file" id="up-file" accept=".tar.gz,.tgz,application/gzip">
+            <button class="btn btn-primary" id="btn-upload">上传并升级</button>
+          </div>
+          <p class="card-desc" id="up-upload-note"></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>3. 升级记录与回滚</h3><button class="btn btn-outline btn-sm" id="btn-up-restart">重启面板</button></div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>时间</th><th>动作</th><th>结果</th><th>文件数</th><th>版本/备注</th><th>备份</th></tr></thead>
+              <tbody id="up-history"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-danger-ghost" id="btn-up-rollback">回滚到最近一次备份</button>
+            <span class="card-desc" id="up-backup-count"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>升级日志</h3><button class="btn btn-ghost btn-sm" id="btn-up-logs">刷新日志</button></div>
+          <pre id="up-logs" style="max-height:220px;overflow:auto;background:#f5f7fa;padding:10px;border-radius:6px;font-size:12px;line-height:1.6;white-space:pre-wrap">加载中…</pre>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- 通用弹窗 -->
+<div class="modal-mask" id="modal-mask" hidden>
+  <div class="modal" id="modal-box">
+    <div class="modal-head"><h3 id="modal-title">标题</h3><button class="modal-close" id="modal-close">×</button></div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot" id="modal-foot"></div>
+  </div>
+</div>
+<div id="toast-root" class="toast-root"></div>
+
+<script src="/static/js/api.js?v=5"></script>
+<script src="/static/js/ui.js?v=5"></script>
+<script src="/static/js/login.js?v=5"></script>
+<script src="/static/js/dashboard.js?v=5"></script>
+<script src="/static/js/settings.js?v=5"></script>
+<script src="/static/js/nastree.js?v=5"></script>
+<script src="/static/js/qrlogin.js?v=5"></script>
+<script src="/static/js/notify.js?v=5"></script>
+<script src="/static/js/history.js?v=5"></script>
+<script src="/static/js/upgrade.js?v=5"></script>
+<script src="/static/js/app.js?v=5"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+#!/bin/sh
+# 安装后：写一份状态说明到套件自己的目录。
+# 不调用 docker、不写系统目录、不改 /volume* —— DSM 7 未签名套件无 root 权限。
+DEST="${SYNOPKG_PKGDEST:-/var/packages/QuarkBackup/target}"
+mkdir -p "$DEST/var" 2>/dev/null || true
+cat > "$DEST/var/INSTALL_INFO.txt" 2>/dev/null <<'EOF' || true
+夸克网盘备份面板 · 原生套件已安装（2.1.2）
+
+这是原生版：套件自带 OpenList / rclone 二进制与 Python 依赖，
+不需要 Docker、Container Manager，也不需要 SSH。
+
+下一步（只做一次，按最小权限授权）：
+  备份目标：/volume1/backup/数据库备份
+  控制面板 → 共享文件夹 → backup → 编辑 → 权限 → 系统内部用户
+  → QuarkBackup 只给「遍历文件夹 / 列出文件夹」，不给读写
+  再在 File Station 里给「数据库备份」这一层勾「读取/写入」
+  其他共享文件夹一律不用授权。
+  上级列不出来时，用面板目录选择器里的「直接输入路径」直接进目标目录。
+
+管理面板   : http://<NAS的IP>:8600  （或套件中心点「打开」）
+远程升级   : 面板左侧「远程升级」页拿地址与令牌，
+             本机双击 start_publisher.bat 打开发布程序即可推送代码
+部署速查   : /var/packages/QuarkBackup/target/DEPLOY.txt
+日志目录   : /var/packages/QuarkBackup/target/var/logs/
+初始账号   : admin / admin123456（首次登录强制改密）
+EOF
+if [ -n "${SYNOPKG_TEMP_LOGFILE:-}" ]; then
+    echo "夸克网盘备份原生套件已安装。请按最小权限给 backup/数据库备份 授权；远程升级入口在面板左侧。" > "$SYNOPKG_TEMP_LOGFILE" 2>/dev/null || true
+fi
+exit 0

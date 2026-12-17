@@ -1,0 +1,56 @@
+# 群晖 Container Manager「项目」专用 compose
+# 注意：DSM 的 Container Manager 不会自动创建 volumes 目录，且相对路径会静默失败，
+# 所以下面所有 volumes 左侧都必须是绝对路径（由 .env 的 PROJECT_DIR / NAS_ROOT_PATH 拼出）。
+services:
+  # 挂载底座：OpenList QuarkTV 驱动（扫码得到 refresh_token，自动续期），把网盘转成标准 WebDAV
+  # 走官方 302 直链，不受 AI 助手接口单文件 50MB 限制
+  openlist:
+    image: openlistteam/openlist:latest
+    container_name: quark-openlist
+    # v4.1.0 之后镜像以内置 openlist 用户运行，必须显式指定 user，否则数据目录不可写
+    user: "0:0"
+    restart: unless-stopped
+    ports:
+      - "5244:5244"          # 仅内网；不需要外部访问时可删掉这两行
+    volumes:
+      # v4.1.0 之后数据目录是 /opt/openlist/data（旧版 /opt/alist/data 已失效）
+      - ${PROJECT_DIR:-/volume1/docker/quark-backup-panel}/openlist-data:/opt/openlist/data
+    environment:
+      - TZ=Asia/Shanghai
+      - UMASK=022
+      # 首次启动按此密码创建 admin，与 panel 的 OPENLIST_ADMIN_PASS 保持一致
+      - OPENLIST_ADMIN_PASSWORD=${OPENLIST_ADMIN_PASS:-qbp-local-2026}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5244/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # 自研管理面板：FastAPI + SQLite + rclone + 内置调度/通知
+  panel:
+    build: .
+    container_name: quark-backup-panel
+    restart: unless-stopped
+    depends_on:
+      - openlist
+    ports:
+      - "8600:8600"
+    environment:
+      - TZ=Asia/Shanghai
+      - DATA_DIR=/app/data
+      # 容器内 /nas = NAS 共享文件夹父目录，面板目录树从这里开始列
+      - BACKUP_ROOT=/nas
+      - OPENLIST_URL=http://openlist:5244
+      - OPENLIST_ADMIN_USER=admin
+      - OPENLIST_ADMIN_PASS=${OPENLIST_ADMIN_PASS:-qbp-local-2026}
+      - QUARK_MOUNT_PATH=/quark
+      - PANEL_PORT=8600
+      # NAS 必须走代理才能访问夸克登录接口时，取消下面这行注释并填代理地址
+      # - QUARK_LOGIN_PROXY=http://代理地址:端口
+    volumes:
+      - ${PROJECT_DIR:-/volume1/docker/quark-backup-panel}/panel-data:/app/data
+      # 左侧填 NAS 上「共享文件夹的父目录」（群晖通常 /volume1），整体挂进容器。
+      # 这样面板的「浏览 NAS 目录」能看到所有共享文件夹，任选一个或它的子目录作为备份目标。
+      # 若只想开放某一个共享，把 NAS_ROOT_PATH 填成 /volume1/测试 即可。
+      - ${NAS_ROOT_PATH:-/volume1}:/nas

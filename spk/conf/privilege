@@ -1,0 +1,10 @@
+{
+    "defaults": {
+        "run-as": "package"
+    },
+    "tool": [
+        { "relpath": "bin/runtime.sh", "user": "package", "group": "package", "permission": "0755" },
+        { "relpath": "bin/amd64/openlist", "user": "package", "group": "package", "permission": "0755" },
+        { "relpath": "bin/amd64/rclone", "user": "package", "group": "package", "permission": "0755" }
+    ]
+}

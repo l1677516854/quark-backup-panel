@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>夸克备份面板 · 发布程序</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">P</div>
+    <div><h1>发布程序</h1><p>本机代码 → NAS 上的备份面板</p></div>
+  </div>
+  <div class="top-right">
+    <span class="badge" id="conn-badge">未连接</span>
+    <span class="small">仅本机 127.0.0.1:8610</span>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="card">
+    <div class="card-head"><h2>1. 服务器端程序与验证凭据</h2></div>
+    <p class="desc">在 NAS 面板「远程升级」页复制<b>服务器地址</b>和<b>升级令牌</b>，或改用管理员账号密码。这些值只保存在本机的 <code>publisher/config.json</code>，不会发给别的地方。</p>
+
+    <label class="lbl" for="server_url">服务器端程序地址</label>
+    <input class="input" id="server_url" placeholder="http://192.168.1.50:8600">
+
+    <label class="lbl" for="auth_mode">凭据方式</label>
+    <select class="input" id="auth_mode">
+      <option value="token">升级令牌（推荐）</option>
+      <option value="password">管理员账号 + 密码</option>
+    </select>
+
+    <div id="token-box">
+      <label class="lbl" for="token">升级令牌</label>
+      <input class="input" id="token" placeholder="NAS 面板 → 远程升级 → 升级令牌">
+    </div>
+
+    <div id="pwd-box" hidden>
+      <div class="grid2">
+        <div><label class="lbl" for="username">管理员账号</label><input class="input" id="username" value="admin"></div>
+        <div><label class="lbl" for="password">密码</label><input class="input" id="password" type="password" placeholder="面板登录密码"></div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn primary" id="btn-verify">测试连接</button>
+      <button class="btn" id="btn-save">保存配置</button>
+    </div>
+    <div class="result" id="verify-result"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>2. 本地代码与发布内容</h2></div>
+    <label class="lbl" for="local_dir">本地代码目录（项目根，里面要有 app/ 和 static/）</label>
+    <div class="inline">
+      <input class="input" id="local_dir" placeholder="例：D:/workbuddy/quark-backup-panel（里面要有 app 和 static 两个文件夹）">
+      <button class="btn" id="btn-local-check">检查目录</button>
+    </div>
+    <div class="result" id="local-result"></div>
+
+    <label class="lbl">发布内容</label>
+    <div class="checks">
+      <label><input type="checkbox" id="include_app" checked> <b>app/</b> 后端代码</label>
+      <label><input type="checkbox" id="include_static" checked> <b>static/</b> 页面与脚本</label>
+      <label><input type="checkbox" id="include_requirements" checked> <b>requirements-native.txt</b> 依赖声明</label>
+    </div>
+
+    <label class="lbl" for="note">本次发布备注（会记到 NAS 的升级记录里）</label>
+    <input class="input" id="note" placeholder="例：修复目录权限提示、新增远程升级页">
+
+    <label class="check-line"><input type="checkbox" id="auto_restart" checked> 发布成功后自动重启 NAS 上的面板，让新代码立即生效</label>
+
+    <div class="btn-row">
+      <button class="btn" id="btn-pack">仅打包（导出 .tar.gz）</button>
+      <button class="btn primary big" id="btn-publish">打包并发布到服务器</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>3. 执行结果</h2><span class="badge" id="run-badge">待执行</span></div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    <pre class="log" id="log">等待操作…</pre>
+    <div class="pkg" id="pkg-info"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>4. 远端运维</h2></div>
+    <div class="btn-row">
+      <button class="btn" id="btn-remote-info">读取远端版本</button>
+      <button class="btn" id="btn-remote-logs">查看升级日志</button>
+      <button class="btn" id="btn-restart">重启远端面板</button>
+      <button class="btn danger" id="btn-rollback">回滚到上一备份</button>
+    </div>
+    <pre class="log small-log" id="remote-out">点上面的按钮查看远端状态。</pre>
+  </section>
+
+</main>
+
+<script src="/static/js/api.js"></script>
+<script src="/static/js/ui.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

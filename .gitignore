@@ -1,0 +1,32 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# 运行期数据（本机数据库、日志、备份样本）
+data/
+demo-backup/
+panel-data/
+openlist-data/
+*.log
+*.db
+*.sqlite3
+
+# 凭据（本机发布器配置里含升级令牌）
+.env
+publisher/config.json
+
+# 构建产物：二进制、打包输出、第三方依赖副本
+*.spk
+*.zip
+*.tar.gz
+publisher/dist/
+spk/_bins/
+spk/_cache/
+spk/_vendor/
+spk/_vendor38/
+spk/_vendor_py38/
+spk/_vendor_py38b/

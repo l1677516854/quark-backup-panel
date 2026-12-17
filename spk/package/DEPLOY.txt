@@ -1,0 +1,89 @@
+夸克网盘备份面板 · 原生 .spk 部署速查（2.1，不用容器）
+============================================================
+
+【这是什么】
+  套件自带 OpenList、rclone 的 Linux x86_64 二进制和全部 Python 依赖。
+  安装后由套件服务脚本直接起两个原生进程，不需要 Docker、Container
+  Manager、项目向导或 SSH。适用 DSM 7.0+ / Intel-AMD 64 位机型。
+  2.1 新增「远程升级」：以后改代码不用再上传 .spk 重装，用本机的
+  发布程序填服务器地址 + 升级令牌即可推送并自动重启。
+
+【第 1 步：安装】
+  套件中心 → 手动安装 → 选 quark-backup-panel.spk
+  → 「发布者未经 Synology 验证」选继续 → 完成
+  → 在套件中心确认状态是「已启动」，没启动就点「启动」。
+  注：DSM 7 已取消「信任层级 / 任何发布者」设置，找不到是正常的。
+  装过 2.0 / 2.1 的直接覆盖安装即可（当前版本 2.1.2）。
+  2.1.2 保留了原 OpenList 密码，覆盖安装不会让面板与 OpenList 失配。
+  2.1.2 新增：备份任务连续失败/超时自动熔断，避免卡死拖垮定时任务；
+  启动前校验 NAS 目标目录，未设置或不可写时直接拒绝，避免写到 NAS 根。
+
+【第 2 步：只给备份目标目录授权（最小权限）】
+  备份目标：/volume1/backup/数据库备份
+  面板「备份设置 → NAS 目标目录」里填：backup/数据库备份
+  （若你的共享不在 volume1，以 DSM 里实际路径为准。）
+
+  只需要给这一层读写，其他目录一律不授权：
+    1. 控制面板 → 共享文件夹 → 选中「backup」→ 编辑 → 权限
+       → 切到「系统内部用户」→ 找到 QuarkBackup
+       → 只给「遍历文件夹 / 列出文件夹」，不给读写 → 确定
+    2. 在 File Station 里选中「数据库备份」这一层 → 权限
+       → 给 QuarkBackup 勾「读取/写入」
+       （具体菜单名称以你 DSM 实际显示为准）
+    3. 其他共享文件夹：一个都不用给 QuarkBackup 授权。
+
+  上级目录没给「列出」时，面板目录树无法逐级点进去，这是正常的：
+    用「浏览 NAS 目录」里的「直接输入路径」，填 backup/数据库备份
+    即可直接进入目标目录；「权限自检」会显示当前套件运行账号、
+    目标目录是否可写、哪些共享没权限。
+
+【第 3 步：打开面板】
+  套件中心点「打开」，或浏览器开 http://<NAS的IP>:8600
+  初始账号 admin / admin123456，首次登录强制改密。
+  然后：扫码登录夸克（手机夸克 App，扫存放 u8bak 的那个账号）
+  → 备份设置 → 浏览网盘目录选 u8bak
+  → NAS 目标目录填/选 backup/数据库备份 → 保存设置
+  → 通知设置填飞书/钉钉机器人 → 仪表盘点「立即运行」。
+  NAS_ROOT_PATH 默认是 /volume1（共享文件夹父目录），在
+  /var/packages/QuarkBackup/target/project/.env 里可改，改完停用再启用套件。
+
+【第 4 步：远程升级（可选，以后改代码走这条）】
+  1. 面板 → 左侧「远程升级」→ 复制「服务器端程序地址」和「升级令牌」。
+  2. 在本机解压 quark-backup-publisher.zip，双击 start_publisher.bat，
+     浏览器会自动打开 http://127.0.0.1:8610（发布程序只在本机跑）。
+  3. 在页面里填服务器地址 + 升级令牌（或改填管理员账号密码），
+     确认本地代码目录，点「打包并发布到服务器」。
+  4. 服务端会校验包、备份现有代码、替换 app/ 与 static/、自动重启面板。
+     出现问题时在「远程升级」页点「回滚到最近一次备份」即可还原。
+
+  升级包只替换：target/var/panel-data/code/ 下的 app/、static/、
+  requirements-native.txt；配置、数据库、运行历史、备份文件、二进制都不动。
+  也可以点「仅打包」导出 .tar.gz，再到面板「远程升级」页手动上传。
+
+【排障】
+  面板打不开   套件中心 → 选中套件 → 「日志」；或看
+               /var/packages/QuarkBackup/target/var/logs/panel.log
+               openlist.log、runtime.log、upgrade.log 也在同一目录。
+  Permission denied / 读取 NAS 目录失败
+               回到第 2 步。面板「权限自检」会直接列出当前套件账号
+               与无权限的共享；只授权目标目录即可，不用放开整个 /volume1。
+  NAS 目录不可写 仪表盘「系统自检」现在检查的是配置的目标目录，
+               不是 /volume1 根（根不可写是最小授权下的正常状态）。
+  扫码后仍异常 确认 5244 端口没被别的服务占用，OpenList 日志里有启动记录。
+  远程升级失败 看「远程升级」页的升级日志；常见原因是令牌填错、
+               升级包不是发布程序生成的、或 8600 端口被旧容器占用。
+  手工启停     /var/packages/QuarkBackup/target/bin/runtime.sh
+               start|stop|status|log|restart-panel
+
+【目录】
+  项目代码   /var/packages/QuarkBackup/target/project/        （安装自带原版）
+  升级代码   /var/packages/QuarkBackup/target/var/panel-data/code/ （远程升级后）
+  二进制     /var/packages/QuarkBackup/target/bin/amd64/
+  Python依赖 /var/packages/QuarkBackup/target/vendor/
+  数据与日志 /var/packages/QuarkBackup/target/var/
+  升级备份   /var/packages/QuarkBackup/target/var/panel-data/upgrade-backups/
+
+  卸载套件不会删除 NAS 共享里的备份文件；但套件目录里的配置与运行历史
+  会被移除，需要保留请先复制 var/panel-data。
+
+完整原理与已知限制见安装界面显示的 LICENSE。

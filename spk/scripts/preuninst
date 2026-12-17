@@ -1,0 +1,8 @@
+#!/bin/sh
+# 卸载前：停掉套件自己起的 OpenList 与面板进程。
+# 不删除 NAS 上的备份文件，也不删除项目/数据目录（由 DSM 统一清理套件目录）。
+DEST="${SYNOPKG_PKGDEST:-/var/packages/QuarkBackup/target}"
+if [ -x "$DEST/bin/runtime.sh" ]; then
+    "$DEST/bin/runtime.sh" stop
+fi
+exit 0

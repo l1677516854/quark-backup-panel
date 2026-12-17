@@ -1,0 +1,41 @@
+#!/bin/sh
+# QuarkBackup 原生套件生命周期：直接起/停套件自带的 OpenList 与面板进程，
+# 全程以 package 用户运行，不依赖 Docker / docker.sock / root 权限。
+DEST="${SYNOPKG_PKGDEST:-/var/packages/QuarkBackup/target}"
+RT="$DEST/bin/runtime.sh"
+
+case "$1" in
+    start)
+        "$RT" start
+        # 进程是后台起的，给它几秒完成绑定再判断
+        i=0
+        while [ "$i" -lt 10 ]; do
+            "$RT" status && break
+            sleep 1
+            i=$((i + 1))
+        done
+        if "$RT" status; then
+            MSG="夸克网盘备份面板已启动：http://<NAS的IP>:8600"
+            echo "$MSG" > "$DEST/var/panel-status.txt" 2>/dev/null || true
+        else
+            MSG="面板启动失败，请查看 套件中心 → 日志，或 $DEST/var/logs/panel.log"
+            echo "$MSG" > "$DEST/var/panel-status.txt" 2>/dev/null || true
+        fi
+        [ -n "${SYNOPKG_TEMP_LOGFILE:-}" ] && echo "$MSG" > "$SYNOPKG_TEMP_LOGFILE" 2>/dev/null
+        # start 失败不阻断套件启用，状态页与日志里能看到具体原因
+        exit 0
+        ;;
+    stop)
+        "$RT" stop
+        exit 0
+        ;;
+    status)
+        "$RT" status
+        exit $?
+        ;;
+    log)
+        "$RT" log
+        exit 0
+        ;;
+esac
+exit 0
