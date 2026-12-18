@@ -48,7 +48,7 @@ EDITABLE_KEYS = [k for k in DEFAULTS if k not in INTERNAL_KEYS]
 SENSITIVE_KEYS = {"quark_cookie", "quark_refresh_token", "feishu_webhook",
                   "feishu_secret", "dingtalk_webhook", "dingtalk_secret"}
 
-SYNC_MODES = {"incremental", "full", "compare", "mirror"}
+SYNC_MODES = {"incremental", "full", "compare", "mirror", "recent"}
 WEEKDAYS = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 MASK_PREFIX = "******"
 

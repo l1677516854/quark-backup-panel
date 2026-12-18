@@ -78,6 +78,7 @@
           <div class="run-row">
             <select class="input select" id="run-mode">
               <option value="incremental">增量备份（只下新增）</option>
+              <option value="recent">最新日期补齐（只补最新几天+校验边界日）</option>
               <option value="full">全量重下</option>
               <option value="compare">仅比对（不下载）</option>
               <option value="mirror">镜像同步（会删除，需确认）</option>
@@ -156,6 +157,7 @@
           <div class="card-head"><h3>3. 同步模式</h3></div>
           <div class="radio-grid" id="mode-grid">
             <label class="radio-card"><input type="radio" name="sync_mode" value="incremental"><span><b>增量备份</b><small>同名同大小跳过，只下新增/变化的文件（推荐）</small></span></label>
+            <label class="radio-card"><input type="radio" name="sync_mode" value="recent"><span><b>最新日期补齐</b><small>只看日期：云盘最新 12/18、库里最新 12/15 → 只补 12/16~12/18，并复查 12/15 当天是否齐全</small></span></label>
             <label class="radio-card"><input type="radio" name="sync_mode" value="full"><span><b>全量重下</b><small>忽略已有文件，把源目录整个重下覆盖一遍</small></span></label>
             <label class="radio-card"><input type="radio" name="sync_mode" value="compare"><span><b>仅比对</b><small>只列出目标端缺失的文件，不下载、不写盘</small></span></label>
             <label class="radio-card danger"><input type="radio" name="sync_mode" value="mirror"><span><b>镜像同步</b><small>会删除目标端多余文件，保存时需二次确认</small></span></label>

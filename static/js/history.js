@@ -2,7 +2,7 @@
 window.Panel = window.Panel || {};
 (function (P) {
   var H = P.history = {};
-  var MODE = { incremental: '增量备份', full: '全量重下', compare: '仅比对', mirror: '镜像同步' };
+  var MODE = { incremental: '增量备份', full: '全量重下', compare: '仅比对', mirror: '镜像同步', recent: '最新日期补齐' };
   var TRIGGER = { manual: '手动', scheduled: '定时' };
 
   function statCard(label, value, sub) {

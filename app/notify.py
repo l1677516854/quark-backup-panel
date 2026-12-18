@@ -167,6 +167,7 @@ def _human_bytes(n):
 MODE_NAMES = {
     "incremental": "增量备份", "full": "全量重下",
     "compare": "仅比对", "mirror": "镜像同步（会删除）",
+    "recent": "最新日期补齐",
 }
 
 

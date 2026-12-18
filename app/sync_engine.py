@@ -9,7 +9,7 @@ import subprocess
 import threading
 import time as _time
 
-from . import config, notify, timeutil
+from . import config, notify, recent_mode, timeutil
 from .db import cfg_get, get_db
 
 # ── 失控任务保护 ────────────────────────────────────────────────
@@ -195,12 +195,14 @@ def validate_target():
     return True, ""
 
 
-def probe_source(src, cfg_path):
+def probe_source(src, cfg_path, items=None):
     """启动前抽样探测源文件是否可读，提前拦截 403/限流，避免刷十几万条错误。
 
     返回 (ok, 说明)。源目录为空或无法列举时给出明确提示。
+    items：调用方已经枚举过的源端清单，传进来就不重复列一遍（枚举一次要几分钟）。
     """
-    items = _list_remote(src, cfg_path)
+    if items is None:
+        items = _list_remote(src, cfg_path)
     if not items:
         return False, ("源目录 %s 一个文件都列不出来。可能夸克登录态失效或 OpenList "
                        "挂载异常，请到「备份设置」重新扫码登录。" % src)
@@ -235,12 +237,16 @@ def _dir_bytes(root):
     return total
 
 
-def _dir_sampler(dst, expected_bytes, started_ts):
+def _dir_sampler(dst, expected_bytes, started_ts, base_bytes=0):
     """独立进度采样线程。
 
     真实问题：rclone 的 stdout 经管道时输出会被攒在缓冲区，面板解析不到
     Transferred 行，进度条长期 0%、日志空白，让人以为任务卡住（实际在正常下载）。
     这里不依赖 rclone 输出，直接统计目标目录已落盘字节数，按源端总大小算百分比。
+
+    base_bytes：本次传输开始前目标目录里已有的字节数。只有「最新日期」模式会传：
+    该模式只补几个新文件，目录里原有的十几 TB 不能算进本次进度——否则进度条
+    一上来就是 99%。默认 0，其它模式的行为与原来完全一致。
     """
     _set_progress(total_bytes=expected_bytes)
     last_bytes, last_ts = _dir_bytes(dst), _time.time()
@@ -256,13 +262,16 @@ def _dir_sampler(dst, expected_bytes, started_ts):
         # 累积到阈值把正常任务误杀。
         if cur > last_bytes:
             reset_fail_streak()
+        done = cur - base_bytes
+        if done < 0:
+            done = 0
         if expected_bytes > 0:
-            percent = min(99, int(cur * 100 / expected_bytes))
-            remain = max(0, expected_bytes - cur)
+            percent = min(99, int(done * 100 / expected_bytes))
+            remain = max(0, expected_bytes - done)
             eta = _human_time(remain / speed) if speed > 0 else ""
         else:
             percent, eta = 0, ""
-        _set_progress(bytes=cur, percent=percent, speed=speed, eta=eta)
+        _set_progress(bytes=done, percent=percent, speed=speed, eta=eta)
         last_bytes, last_ts = cur, now
 
 
@@ -338,7 +347,12 @@ def _compare_local(remote, dst):
     return skipped, missing, mismatch
 
 
-def _build_cmd(mode, run_dir):
+def _build_cmd(mode, run_dir, files_from=None):
+    """构造 rclone 命令。
+
+    files_from：只传清单里的文件（--files-from-raw），「最新日期」模式用；
+    清单路径是相对源端根目录的路径，每行一个。
+    """
     src, dst = _paths()
     cfg_path = _write_config(run_dir)
     base = [config.RCLONE_BIN, "--config", cfg_path]
@@ -348,6 +362,10 @@ def _build_cmd(mode, run_dir):
                        "--use-json-log"], src, dst, cfg_path
     if mode == "mirror":
         cmd = base + ["sync", src, dst, "--size-only"] + MIN_SIZE_ARGS
+    elif mode == "recent":
+        cmd = base + ["copy", src, dst, "--size-only"] + MIN_SIZE_ARGS
+        if files_from:
+            cmd += ["--files-from-raw", files_from]
     else:
         cmd = base + ["copy", src, dst, "--size-only"] + MIN_SIZE_ARGS
     if mode == "full":
@@ -471,27 +489,54 @@ def start_run(mode="incremental", trigger_type="manual"):
             # 先落一行启动信息，保证任何早期失败（例如 rclone 缺失）都有日志可查
             with open(log_file, "w", encoding="utf-8") as sf:
                 sf.write("# 任务 #%d 启动 %s mode=%s\n" % (run_id, started, mode))
-            cmd, src, dst, cfg_path = _build_cmd(mode, run_dir)
-            # 运行前先枚举源端文件，用于统计「跳过」数和运行后完整性校验
-            try:
+            cmd = None
+            recent_plan = None
+            recent_plan_file = os.path.join(run_dir, "recent-plan.txt")
+            if mode == "recent":
+                # 「最新日期」模式：先枚举源端 → 按日期算出只传哪几个文件 →
+                # 再用 --files-from-raw 让 rclone 只碰这份清单，清单外的文件一概不动。
+                src, dst = _paths()
+                cfg_path = _write_config(run_dir)
                 remote_files = _list_remote(src, cfg_path)
-                files_skipped, _, _ = _compare_local(remote_files, dst)
+                if not remote_files:
+                    raise RuntimeError("源端一个文件都列不出来（夸克登录态可能失效，请重新扫码）")
+                recent_plan = recent_mode.build_plan(remote_files, dst)
+                if recent_plan["to_fetch"]:
+                    with open(recent_plan_file, "w", encoding="utf-8") as pf:
+                        for rel in recent_plan["to_fetch"]:
+                            pf.write(rel + "\n")
+                    cmd, src, dst, cfg_path = _build_cmd(
+                        "recent", run_dir, files_from=recent_plan_file)
+                files_skipped = len(remote_files) - len(recent_plan["to_fetch"])
                 _set_progress(files_skipped=files_skipped)
-            except Exception as e:
-                precheck_error = str(e)
+            else:
+                cmd, src, dst, cfg_path = _build_cmd(mode, run_dir)
+                # 运行前先枚举源端文件，用于统计「跳过」数和运行后完整性校验
+                try:
+                    remote_files = _list_remote(src, cfg_path)
+                    files_skipped, _, _ = _compare_local(remote_files, dst)
+                    _set_progress(files_skipped=files_skipped)
+                except Exception as e:
+                    precheck_error = str(e)
             with open(log_file, "a", encoding="utf-8") as lf:
                 lf.write("# mode=%s src=%s dst=%s\n" % (mode, src, dst))
                 # 把实际生效的参数写进日志：调并发时最怕「以为改了其实没生效」，
                 # 有这行可以直接对照。命令里不含明文密码（密码在单独的配置文件里）。
-                lf.write("# cmd=%s\n" % " ".join(cmd))
+                if cmd is not None:
+                    lf.write("# cmd=%s\n" % " ".join(cmd))
                 if precheck_error:
                     lf.write("# 源端枚举失败（不影响传输）：%s\n" % precheck_error)
+                if recent_plan is not None:
+                    for ln in recent_mode.summarize(recent_plan):
+                        lf.write("# recent: %s\n" % ln)
                 lf.flush()
 
                 # 抽样探测源文件可读性，提前拦截 403/限流，避免刷十几万条错误。
-                if mode != "compare":
+                if cmd is not None and mode != "compare":
                     try:
-                        sok, swhy = probe_source(src, cfg_path)
+                        sok, swhy = probe_source(
+                            src, cfg_path,
+                            items=remote_files if mode == "recent" else None)
                         if not sok:
                             lf.write("# 源端预检失败：%s\n" % swhy)
                             lf.flush()
@@ -503,49 +548,60 @@ def start_run(mode="incremental", trigger_type="manual"):
                         lf.write("# 源端预检异常（继续尝试）：%s\n" % e)
                         lf.flush()
 
-                _proc = subprocess.Popen(_wrap_linebuf(cmd), stdout=subprocess.PIPE,
-                                         stderr=subprocess.STDOUT,
-                                         text=True, encoding="utf-8",
-                                         errors="replace", bufsize=1)
-                proc_holder["proc"] = _proc
-                _set_progress(current_line="传输中…")
-                # 超时看门狗：单次运行超过上限就终止，释放任务锁
-                wd = threading.Thread(target=_watchdog, args=(proc_holder, _time.time()),
-                                      daemon=True)
-                wd.start()
-                # 独立进度采样：直接数目标目录已落盘字节，不依赖 rclone 输出。
-                # 只对 copy/sync 生效；compare 模式不落盘，采样无意义。
-                expected = sum(s for s in remote_files.values() if s > 0)
-                # 采样线程必须无条件启动（expected 为 0 时只统计字节和速度，
-                # 不显示百分比）。它还负责在「字节数有增长」时清零连续失败计数，
-                # 若因源端清单为空而跳过启动，熔断计数又会只增不减。
-                if mode != "compare":
-                    threading.Thread(target=_dir_sampler,
-                                     args=(dst, expected, _time.time()),
-                                     daemon=True).start()
-                for line in _proc.stdout:
-                    line = line.rstrip()
-                    if not line:
-                        continue
-                    lf.write(line + "\n")
+                # recent 模式没有要传的文件时 cmd 为 None：不启动 rclone，直接进校验
+                if cmd is not None:
+                    _proc = subprocess.Popen(_wrap_linebuf(cmd), stdout=subprocess.PIPE,
+                                             stderr=subprocess.STDOUT,
+                                             text=True, encoding="utf-8",
+                                             errors="replace", bufsize=1)
+                    proc_holder["proc"] = _proc
+                    _set_progress(current_line="传输中…")
+                    # 超时看门狗：单次运行超过上限就终止，释放任务锁
+                    wd = threading.Thread(target=_watchdog, args=(proc_holder, _time.time()),
+                                          daemon=True)
+                    wd.start()
+                    # 独立进度采样：直接数目标目录已落盘字节，不依赖 rclone 输出。
+                    # 只对 copy/sync 生效；compare 模式不落盘，采样无意义。
+                    if mode == "recent":
+                        # 只补几个新文件：以「开始前目录已有字节」为基线，
+                        # 否则目标目录里原有的十几 TB 会让进度一上来就是 99%。
+                        base_bytes = _dir_bytes(dst)
+                        expected = recent_plan["fetch_bytes"]
+                    else:
+                        base_bytes = 0
+                        expected = sum(s for s in remote_files.values() if s > 0)
+                    # 采样线程必须无条件启动（expected 为 0 时只统计字节和速度，
+                    # 不显示百分比）。它还负责在「字节数有增长」时清零连续失败计数，
+                    # 若因源端清单为空而跳过启动，熔断计数又会只增不减。
+                    if mode != "compare":
+                        threading.Thread(target=_dir_sampler,
+                                         args=(dst, expected, _time.time(), base_bytes),
+                                         daemon=True).start()
+                    for line in _proc.stdout:
+                        line = line.rstrip()
+                        if not line:
+                            continue
+                        lf.write(line + "\n")
+                        lf.flush()
+                        _parse_line(line)
+                        if _abort_flag.is_set():
+                            # 熔断触发：终止 rclone 子进程，跳出读取循环
+                            try:
+                                _proc.terminate()
+                            except Exception:
+                                pass
+                            break
+                    try:
+                        rc = _proc.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        _proc.kill()
+                        rc = _proc.wait()
+                    _abort_flag.set()  # 通知看门狗退出
+                    lf.write("# rclone 退出码 %d%s\n" %
+                             (rc, "（被熔断/超时主动终止）" if get_progress()["aborted"] else ""))
                     lf.flush()
-                    _parse_line(line)
-                    if _abort_flag.is_set():
-                        # 熔断触发：终止 rclone 子进程，跳出读取循环
-                        try:
-                            _proc.terminate()
-                        except Exception:
-                            pass
-                        break
-                try:
-                    rc = _proc.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    _proc.kill()
-                    rc = _proc.wait()
-                _abort_flag.set()  # 通知看门狗退出
-                lf.write("# rclone 退出码 %d%s\n" %
-                         (rc, "（被熔断/超时主动终止）" if get_progress()["aborted"] else ""))
-                lf.flush()
+                elif mode == "recent":
+                    _set_progress(current_line="边界日及以后均已齐全，无需下载")
             if mode == "compare":
                 missing_file = os.path.join(run_dir, "missing.txt")
                 missing = []
@@ -570,17 +626,27 @@ def start_run(mode="incremental", trigger_type="manual"):
                 elif rc != 0:
                     status = "failed"
                     error = "rclone 退出码 %d，失败 %d 个文件，详见日志" % (rc, files_failed)
-                # 运行后完整性校验：逐个比对源端文件是否在目标端存在且大小一致
-                if (not aborted and cfg_get("verify_after_run", "1") == "1"
-                        and remote_files):
-                    _, missing, mismatch = _compare_local(remote_files, dst)
+                # 运行后完整性校验：逐个比对源端文件是否在目标端存在且大小一致。
+                # 「最新日期」模式只校验边界日及之后（+无日期文件）——边界日是否
+                # 齐全正是这个模式要保证的事，所以不受 verify_after_run 开关影响；
+                # 更早的日期本模式不负责，拿全量清单去比会把「故意没传的老文件」
+                # 误判成校验失败。
+                if mode == "recent":
+                    verify_scope = (recent_plan or {}).get("scope") or {}
+                    do_verify = bool(verify_scope) and not aborted
+                else:
+                    verify_scope = remote_files
+                    do_verify = (not aborted and cfg_get("verify_after_run", "1") == "1"
+                                 and bool(remote_files))
+                if do_verify:
+                    _, missing, mismatch = _compare_local(verify_scope, dst)
                     # 第一轮校验有异常 → 单流补下一遍再复查，最多一轮。
                     # 只补异常文件，不动已经校验通过的（避免重复下载几 TB）。
                     if (missing or mismatch) and not get_progress()["aborted"]:
                         targets = missing + mismatch
                         _set_progress(current_line="补齐 %d 个异常文件…" % len(targets))
                         _repair(src, dst, cfg_path, run_dir, targets, log_file)
-                        _, missing, mismatch = _compare_local(remote_files, dst)
+                        _, missing, mismatch = _compare_local(verify_scope, dst)
                     bad = len(missing) + len(mismatch)
                     if bad:
                         verify_detail = "%d 个文件异常（缺失 %d / 大小不符 %d）" % (
@@ -589,7 +655,7 @@ def start_run(mode="incremental", trigger_type="manual"):
                             status = "failed"
                             error = "完整性校验未通过：" + verify_detail
                     else:
-                        verify_detail = "%d 个文件全部存在且大小一致" % len(remote_files)
+                        verify_detail = "%d 个文件全部存在且大小一致" % len(verify_scope)
                     with open(log_file, "a", encoding="utf-8") as vf:
                         vf.write("# verify: %s\n" % verify_detail)
                         for name in (missing + mismatch)[:50]:
