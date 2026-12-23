@@ -4,6 +4,35 @@ window.Panel = window.Panel || {};
   var D = P.dashboard = {};
   var statusData = null;
 
+  // 「下次定时运行」卡片里那行北京时间：以服务端返回的 now_beijing 为锚点，
+  // 本地每秒走字，不再靠 60 秒一次的 /system/status 轮询（那时页面上的时间
+  // 会停在上一次拉取的时刻，得刷新网页才会更新）。
+  var clock = { offsetMs: 0, enabled: false, todayRuns: 0 };
+
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+  // 把 "2026-12-23 08:47:34" 当作北京时间换算成 UTC 毫秒（不依赖浏览器本地时区）
+  function parseBeijing(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(s || '');
+    if (!m) return NaN;
+    return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) - 8 * 3600 * 1000;
+  }
+
+  function beijingNowText() {
+    // 加 8 小时后用 getUTC* 取字段，得到的就是北京时间，与客户端时区无关
+    var d = new Date(Date.now() + clock.offsetMs + 8 * 3600 * 1000);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) +
+      ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds());
+  }
+
+  function renderClock() {
+    var el = P.$('#stat-next-sub');
+    if (!el) return;
+    el.textContent = clock.enabled
+      ? ('北京时间 ' + beijingNowText() + ' · 今日定时 ' + clock.todayRuns + ' 次')
+      : '在备份设置里可重新启用';
+  }
+
   function dot(kind) { return '<i class="dot ' + (kind || '') + '"></i>'; }
 
   function checkRow(k, v, ok, warn) {
@@ -33,10 +62,11 @@ window.Panel = window.Panel || {};
     P.$('#conn-text').textContent = connText;
 
     P.$('#stat-next').textContent = st.schedule_enabled ? (st.next_run_time || '未排期') : '已停用';
-    P.$('#stat-next-sub').textContent = st.schedule_enabled
-      ? ('北京时间 ' + (st.now_beijing || '') + ' · 今日定时 ' +
-         (st.today_scheduled_runs || 0) + ' 次')
-      : '在备份设置里可重新启用';
+    clock.enabled = !!st.schedule_enabled;
+    clock.todayRuns = st.today_scheduled_runs || 0;
+    var serverMs = parseBeijing(st.now_beijing);
+    if (!isNaN(serverMs)) clock.offsetMs = serverMs - Date.now();
+    renderClock();
 
     var last = st.last_run;
     P.$('#stat-last').textContent = last ? (last.status === 'success' ? '成功' : '失败') : '尚无记录';
@@ -85,6 +115,8 @@ window.Panel = window.Panel || {};
   };
 
   document.addEventListener('DOMContentLoaded', function () {
+    // 北京时间每秒走字（数据没到之前 clock.enabled 为 false，不显示）
+    setInterval(renderClock, 1000);
     P.$('#btn-refresh-status').onclick = function () { D.load(); P.toast('状态已刷新'); };
 
     P.$('#btn-run').onclick = function () {
